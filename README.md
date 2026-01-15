@@ -6,7 +6,7 @@ The task given to us was to create an End-to-End Encrypted Chat Application that
 
 End to end encryption is a system of communication where only the end communicating users are able to read or listen to the messages. The main goal is to prevent any potential eavesdroppers like the Internet provider, telecom provider or any hackers from deciphering the messages. 
 
-This is achieved by applying encryption to messages on one device such that only the device to which it is sent can decrypt it. That is, messages and files are encrypted before they leave the phone or computer and aren't decrypted until they reach their destination. As a result, malicious cannot access data on the server because they do not have the private keys to decrypt the data. Instead, secret keys are stored with the individual user on their device which makes it much harder to access an individual’s data.
+This is achieved by applying encryption to messages on one device such that only the device to which it is sent can decrypt it. That is, messages and files are encrypted before they leave the phone or computer and aren't decrypted until they reach their destination. As a result, malicious actors cannot access data on the server because they do not have the private keys to decrypt the data. Instead, secret keys are stored with the individual user on their device which makes it much harder to access an individual’s data.
 
 The security behind end-to-end encryption is enabled by the creation of a public-private key pair. This process, also known as asymmetric cryptography, employs separate cryptographic keys for securing and decrypting the message. Public keys are widely disseminated and are used to lock or encrypt a message. Private keys are only known by the owner and are used to decrypt the message.
 
@@ -55,20 +55,20 @@ A lot of research and planning went into the development of this project and mos
 
 ### Tech Stack
 
-- Node js
-- Vue js
-- Express
-- socket.io
-- Tailwind CSS
+- **Node.js**: (v18+)
+- **Express**: (v4.18+)
+- **Socket.io**: (v4.7+)
+- **Vue.js**: (v2.6+)
+- **Tailwind CSS**: (v2.0+)
 
 ### What is done and how it is done?
 
 For this demonstration, we created a web app. The main communication channel for the transmission of encrypted messages is through WebSocket, which is served by the express backend server.
 
-We used a JavaScript library called jsencrypt for message encryption and decryption, which secures the data using the RSA algorithm.
+We used a JavaScript library called `jsencrypt` for message encryption and decryption, which secures the data using the RSA algorithm.
 
-- Generating Key-Pair
-    ```javascript=
+- **Generating Key-Pair**
+    ```javascript
     const generateKeypair = () => {
       crypt = new JSEncrypt({ default_key_size: 2048 });
       privateKey = crypt.getPrivateKey();
@@ -77,29 +77,39 @@ We used a JavaScript library called jsencrypt for message encryption and decrypt
       return crypt.getPublicKey();
     }
     ```
-- Encryption
-    ```javascript=
+- **Encryption**
+    ```javascript
     const encrypt = (content, publicKey) => {
       crypt.setKey(publicKey);
       return crypt.encrypt(content);
     }
     ```
     
-- Decryption
-    ```javascript=
+- **Decryption**
+    ```javascript
     const decrypt = (content) => {
       crypt.setKey(privateKey);
       return crypt.decrypt(content);
     }
     ```
 The private key is stored in the browser's memory, and the public key is sent to the chatroom via WebSocket.
-```javascript=
-  socket.on("PUBLIC_KEY", (key) => {
-    socket.broadcast.to(currentRoom).emit("PUBLIC_KEY", key);
-  });
-```
 
-The client then encrypts the message with this private key and sends the encrypted message over the WebSocket.
+- **Server-side Room Management (Socket.io v4)**
+    ```javascript
+    socket.on("JOIN", (roomName) => {
+      const room = io.sockets.adapter.rooms.get(roomName);
+      const numClients = room ? room.size : 0;
+
+      if (numClients > 1) {
+        socket.emit("ROOM_FULL");
+      } else {
+        socket.join(roomName);
+        socket.emit("ROOM_JOINED", roomName);
+      }
+    });
+    ```
+
+The client then encrypts the message with the recipient's public key and sends the encrypted message over the WebSocket.
 Because the message is encrypted, no one other than the recipient can read it.
 The encrypted messages passing through the server are depicted in the figure below.
 
@@ -160,8 +170,28 @@ We can also have a completely decentralized solution by storing all our encrypte
 ### Future Work
 In the future, we plan on making this web app responsive to run on all devices. We plan on researching on enabling group chat and enable the same. Along with that, we also want to enable multimedia sharing in the application.
 
-Another change is that, currently, we are using RSA to directly encrypt and decrypt messages, which vastly restricts the size of the message that can be sent but in the future, we are planning on encrypting the messages using AES and share the key using RSA encryption to ensure sharing of large pieces of data which is a shortcoming of RSA. Also, we want to integrate the system with an authentication system to enable user login.
+Another change is that, currently, we are using RSA to directly encrypt and decrypt messages, which restricts the size of the message that can be sent (~245 chars for RSA-2048). We have implemented **error handling** to notify users if a message exceeds this limit. In the future, we plan on implementing **Hybrid Encryption** (encrypting messages with AES and sharing the AES key via RSA) to support large data and multimedia sharing. 
 
+## Getting Started
+
+### Prerequisites
+- **Node.js** (v18 or higher)
+- **npm** or **pnpm**
+
+### Installation
+1. Clone the repository.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+### Running the App
+1. Start the server:
+   ```bash
+   npm start
+   ```
+2. Open `http://localhost:3000` in multiple browser tabs.
+3. Join the same room in both tabs to begin an encrypted session.
 
 ## References
 
