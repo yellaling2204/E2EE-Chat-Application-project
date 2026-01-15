@@ -18,10 +18,11 @@ io.on("connection", (socket) => {
   /** Process a room join request. */
   socket.on("JOIN", (roomName) => {
     // Get chatroom info
-    let room = io.sockets.adapter.rooms[roomName];
+    const room = io.sockets.adapter.rooms.get(roomName);
+    const numClients = room ? room.size : 0;
 
     // Reject join request if room already has more than 1 connection
-    if (room && room.length > 1) {
+    if (numClients > 1) {
       // Notify user that their join request was rejected
       io.to(socket.id).emit("ROOM_FULL", null);
 
@@ -29,10 +30,11 @@ io.on("connection", (socket) => {
       socket.broadcast.to(roomName).emit("INTRUSION_ATTEMPT", null);
     } else {
       // Leave current room
-      socket.leave(currentRoom);
-
-      // Notify room that user has left
-      socket.broadcast.to(currentRoom).emit("USER_DISCONNECTED", null);
+      if (currentRoom) {
+        socket.leave(currentRoom);
+        // Notify room that user has left
+        socket.broadcast.to(currentRoom).emit("USER_DISCONNECTED", null);
+      }
 
       // Join new room
       currentRoom = roomName;

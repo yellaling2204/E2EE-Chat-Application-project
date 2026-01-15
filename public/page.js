@@ -46,14 +46,20 @@ const vm = new Vue({
 
       // Decrypt and display message when received
       this.socket.on("MESSAGE", async (message) => {
-        // Only decrypt messages that were encrypted with the user's public key
         if (message.recipient === this.originPublicKey) {
-          // Decrypt the message text in the webworker thread
-          message.text = await this.getWebWorkerResponse(
+          const decryptedText = await this.getWebWorkerResponse(
             "decrypt",
             message.text
           );
-          this.messages.push(message);
+          const enrichedMessage = Object.assign(
+            {},
+            message,
+            {
+              text: decryptedText,
+              timestamp: message.timestamp || new Date().toISOString(),
+            }
+          );
+          this.addMessage(enrichedMessage);
         }
       });
 
@@ -79,10 +85,14 @@ const vm = new Vue({
       });
 
       // Clear destination public key if other user leaves room
-      this.socket.on("user disconnected", () => {
-        this.notify(
-          `User Disconnected - ${this.getKeySnippet(this.destinationKey)}`
-        );
+      this.socket.on("USER_DISCONNECTED", () => {
+        if (this.destinationPublicKey) {
+          this.addNotification(
+            `User disconnected - ${this.getKeySnippet(this.destinationPublicKey)}`
+          );
+        } else {
+          this.addNotification("User disconnected.");
+        }
         this.destinationPublicKey = null;
       });
 
@@ -103,62 +113,83 @@ const vm = new Vue({
 
     /** Encrypt and emit the current draft message */
     async sendMessage() {
-      // Don't send message if there is nothing to send
-      if (!this.draft || this.draft === "") {
+      const trimmedDraft = this.draft.trim();
+      if (!trimmedDraft) {
+        this.draft = "";
         return;
       }
 
-      // Use immutable.js to avoid unintended side-effects.
       let message = Immutable.Map({
-        text: this.draft,
+        text: trimmedDraft,
         recipient: this.destinationPublicKey,
         sender: this.originPublicKey,
+        timestamp: new Date().toISOString(),
       });
 
-      // Reset the UI input draft text
       this.draft = "";
-
-      // Instantly add (unencrypted) message to local UI
       this.addMessage(message.toObject());
 
       if (this.destinationPublicKey) {
-        // Encrypt message with the public key of the other user
         const encryptedText = await this.getWebWorkerResponse("encrypt", [
           message.get("text"),
           this.destinationPublicKey,
         ]);
-        const encryptedMsg = message.set("text", encryptedText);
 
-        // Emit the encrypted message
+        if (!encryptedText) {
+          this.addNotification(
+            "Error: Encryption failed. Message might be too long for RSA-2048."
+          );
+          return;
+        }
+
+        const encryptedMsg = message.set("text", encryptedText);
         this.socket.emit("MESSAGE", encryptedMsg.toObject());
+      } else {
+        this.addNotification(
+          "Waiting for another user to join before delivering message."
+        );
       }
     },
 
     /** Join the specified chatroom */
     joinRoom() {
-      if (this.pendingRoom !== this.currentRoom && this.originPublicKey) {
-        this.addNotification(`Connecting to Room - ${this.pendingRoom}`);
-
-        // Reset room state variables
-        this.messages = [];
-        this.destinationPublicKey = null;
-
-        // Emit room join request.
-        this.socket.emit("JOIN", this.pendingRoom);
+      const targetRoom = String(this.pendingRoom || "").trim();
+      if (
+        !this.originPublicKey ||
+        !targetRoom ||
+        targetRoom === this.currentRoom
+      ) {
+        this.pendingRoom = targetRoom;
+        return;
       }
+
+      this.pendingRoom = targetRoom;
+      this.addNotification(`Connecting to Room - ${this.pendingRoom}`);
+      this.messages = [];
+      this.destinationPublicKey = null;
+      this.socket.emit("JOIN", this.pendingRoom);
     },
 
     /** Add message to UI, and scroll the view to display the new message. */
     addMessage(message) {
-      this.messages.push(message);
-      this.autoscroll(this.$refs.chatContainer);
+      const enrichedMessage = Object.assign(
+        {},
+        { timestamp: new Date().toISOString() },
+        message
+      );
+      this.messages.push(enrichedMessage);
+      this.$nextTick(() => {
+        this.autoscroll(this.$refs.chatContainer);
+      });
     },
 
     /** Append a notification message in the UI */
     addNotification(message) {
       const timestamp = new Date().toLocaleTimeString();
       this.notifications.push({ message, timestamp });
-      this.autoscroll(this.$refs.notificationContainer);
+      this.$nextTick(() => {
+        this.autoscroll(this.$refs.notificationContainer);
+      });
     },
 
     /** Post a message to the webworker, and return a promise that will resolve with the response.  */
@@ -196,9 +227,30 @@ const vm = new Vue({
       }
     },
 
+    formatTimestamp(value) {
+      if (!value) {
+        return "";
+      }
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) {
+        return "";
+      }
+      return parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    },
+
     /** Get key snippet for display purposes */
     getKeySnippet(key) {
       return key.slice(400, 416);
+    },
+
+    /** Copy text to clipboard */
+    copyToClipboard(text) {
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        this.addNotification("Copied to clipboard!");
+      }).catch(err => {
+        this.addNotification("Failed to copy: " + err);
+      });
     },
 
     /** Autoscoll DOM element to bottom */
