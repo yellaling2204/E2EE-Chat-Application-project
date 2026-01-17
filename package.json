@@ -4,6 +4,7 @@
   "node": "8.1.4",
   "license": "MIT",
   "description": "End-to-end RSA-256 encrypted chat application.",
+  "author": "Current User",
   "main": "index.js",
   "engines": {
     "node": ">=7.6"
